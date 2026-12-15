@@ -1,0 +1,306 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera, Image as ImageIcon, Pause, Play, Scissors, Upload } from 'lucide-react';
+import type { SetbackMedia } from '../storage/mediaStore';
+import { ReferenceLineOverlay } from './ReferenceLineOverlay';
+import { VideoCaptureModal } from './VideoCaptureModal';
+
+interface MediaEditorProps {
+  metricLabel?: string;
+  slotLabel: 'A' | 'B';
+  setbackMm: string;
+  pointId: string;
+  reused: boolean;
+  media: SetbackMedia | null;
+  referenceLineY: number;
+  lineEditable: boolean;
+  onChangeReferenceLineY: (y: number) => void;
+  onSaveMedia: (media: SetbackMedia) => void;
+}
+
+export const MediaEditor: React.FC<MediaEditorProps> = ({
+  metricLabel = 'Setback',
+  slotLabel,
+  setbackMm,
+  pointId,
+  reused,
+  media,
+  referenceLineY,
+  lineEditable,
+  onChangeReferenceLineY,
+  onSaveMedia,
+}) => {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [showCamera, setShowCamera] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+
+  useEffect(() => {
+    if (!media?.videoBlob) {
+      setVideoUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(media.videoBlob);
+    setVideoUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [media?.videoBlob]);
+
+  const handleVideoFile = (blob: Blob, mimeType: string) => {
+    const next: SetbackMedia = {
+      pointId,
+      videoBlob: blob,
+      mimeType,
+      trimStart: 0,
+      trimEnd: 0,
+      duration: 0,
+      screenshotDataUrl: null,
+      updatedAt: Date.now(),
+    };
+    onSaveMedia(next);
+    setShowCamera(false);
+    setPlaying(false);
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    handleVideoFile(file, file.type || 'video/mp4');
+    e.target.value = '';
+  };
+
+  const handleLoadedMetadata = () => {
+    const video = videoRef.current;
+    if (!video || !media) return;
+    const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    if (dur > 0 && (media.duration === 0 || media.trimEnd === 0)) {
+      onSaveMedia({
+        ...media,
+        duration: dur,
+        trimStart: 0,
+        trimEnd: dur,
+        updatedAt: Date.now(),
+      });
+    }
+  };
+
+  const handleTimeUpdate = () => {
+    const video = videoRef.current;
+    if (!video || !media) return;
+    const t = video.currentTime;
+    setCurrentTime(t);
+    const end = media.trimEnd > 0 ? media.trimEnd : media.duration;
+    if (end > 0 && t >= end) {
+      video.currentTime = media.trimStart;
+      if (playing) {
+        video.play().catch(() => {});
+      }
+    }
+  };
+
+  const togglePlay = () => {
+    const video = videoRef.current;
+    if (!video || !media) return;
+    if (video.paused) {
+      const end = media.trimEnd > 0 ? media.trimEnd : media.duration;
+      if (video.currentTime < media.trimStart || (end > 0 && video.currentTime >= end)) {
+        video.currentTime = media.trimStart;
+      }
+      video.play().then(() => setPlaying(true)).catch(() => {});
+    } else {
+      video.pause();
+      setPlaying(false);
+    }
+  };
+
+  const updateTrim = (field: 'trimStart' | 'trimEnd', value: number) => {
+    if (!media) return;
+    const maxDur = media.duration || 10;
+    let trimStart = media.trimStart;
+    let trimEnd = media.trimEnd || maxDur;
+
+    if (field === 'trimStart') {
+      trimStart = Math.min(value, Math.max(0, trimEnd - 0.2));
+      if (videoRef.current) videoRef.current.currentTime = trimStart;
+    } else {
+      trimEnd = Math.max(value, Math.min(maxDur, trimStart + 0.2));
+      if (videoRef.current) videoRef.current.currentTime = trimEnd;
+    }
+
+    onSaveMedia({
+      ...media,
+      trimStart,
+      trimEnd,
+      updatedAt: Date.now(),
+    });
+  };
+
+  const captureScreengrab = () => {
+    const video = videoRef.current;
+    if (!video || !media) return;
+    const width = video.videoWidth || 640;
+    const height = video.videoHeight || 360;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, width, height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    onSaveMedia({
+      ...media,
+      screenshotDataUrl: dataUrl,
+      updatedAt: Date.now(),
+    });
+  };
+
+  const duration = media?.duration || 0;
+  const trimStart = media?.trimStart ?? 0;
+  const trimEnd = media?.trimEnd && media.trimEnd > 0 ? media.trimEnd : duration;
+
+  return (
+    <section className={`card setback-card slot-${slotLabel.toLowerCase()}`}>
+      <div className="setback-card-header">
+        <div className="setback-title">
+          <span className={`slot-badge slot-${slotLabel.toLowerCase()}`}>
+            {metricLabel} {slotLabel}
+          </span>
+          <strong className="setback-value">{setbackMm}</strong>
+        </div>
+        <span className={`status-pill ${reused ? 'pill-reused' : 'pill-new'}`}>
+          {reused ? 'Reused (no tool change)' : 'Adjust saddle'}
+        </span>
+      </div>
+
+      <div className="media-actions">
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => setShowCamera(true)}
+        >
+          <Camera size={15} /> Record
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => fileInputRef.current?.click()}
+        >
+          <Upload size={15} /> Upload
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="video/*"
+          onChange={handleFileUpload}
+          hidden
+          aria-label={`Upload video for ${metricLabel} ${slotLabel}`}
+        />
+      </div>
+
+      {videoUrl ? (
+        <div className="video-editor">
+          <div className="video-frame">
+            <video
+              ref={videoRef}
+              src={videoUrl}
+              playsInline
+              muted
+              onLoadedMetadata={handleLoadedMetadata}
+              onTimeUpdate={handleTimeUpdate}
+              onPause={() => setPlaying(false)}
+              onPlay={() => setPlaying(true)}
+              className="video-el"
+            />
+            <ReferenceLineOverlay
+              y={referenceLineY}
+              editable={lineEditable}
+              onChangeY={onChangeReferenceLineY}
+            />
+          </div>
+
+          <div className="video-toolbar">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={togglePlay}>
+              {playing ? <Pause size={15} /> : <Play size={15} />}
+              {playing ? 'Pause' : 'Play Trim'}
+            </button>
+            <span className="time-readout">
+              {currentTime.toFixed(1)}s / {duration.toFixed(1)}s
+            </span>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={captureScreengrab}
+            >
+              <ImageIcon size={15} /> Screengrab
+            </button>
+          </div>
+
+          {duration > 0 && (
+            <div className="trim-controls">
+              <div className="trim-header">
+                <Scissors size={14} />
+                <span>
+                  Clip Trim: {trimStart.toFixed(1)}s – {trimEnd.toFixed(1)}s (
+                  {(trimEnd - trimStart).toFixed(1)}s)
+                </span>
+              </div>
+              <div className="trim-sliders">
+                <label className="trim-field">
+                  <span>Start</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={duration}
+                    step={0.1}
+                    value={trimStart}
+                    onChange={(e) => updateTrim('trimStart', Number(e.target.value))}
+                    aria-label={`${metricLabel} ${slotLabel} trim start`}
+                  />
+                </label>
+                <label className="trim-field">
+                  <span>End</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={duration}
+                    step={0.1}
+                    value={trimEnd}
+                    onChange={(e) => updateTrim('trimEnd', Number(e.target.value))}
+                    aria-label={`${metricLabel} ${slotLabel} trim end`}
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {media?.screenshotDataUrl && (
+            <div className="grab-preview">
+              <span className="muted-sm">Saved Screengrab</span>
+              <div className="grab-thumb-wrap">
+                <img
+                  src={media.screenshotDataUrl}
+                  alt={`${metricLabel} ${slotLabel} screengrab`}
+                  className="grab-thumb"
+                />
+                <ReferenceLineOverlay y={referenceLineY} showLabel={false} />
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="empty-media">
+          Record or upload a pedaling clip for {setbackMm} (optional).
+        </div>
+      )}
+
+      {showCamera && (
+        <VideoCaptureModal
+          label={`${metricLabel} ${slotLabel} (${setbackMm})`}
+          referenceLineY={referenceLineY}
+          onCaptured={handleVideoFile}
+          onClose={() => setShowCamera(false)}
+        />
+      )}
+    </section>
+  );
+};
