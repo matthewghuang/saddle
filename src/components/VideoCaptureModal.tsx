@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, RefreshCw, Square, X } from 'lucide-react';
+import { Camera, RefreshCw, Square, Timer, X } from 'lucide-react';
 import { ReferenceLineOverlay } from './ReferenceLineOverlay';
 
 interface VideoCaptureModalProps {
@@ -8,6 +8,9 @@ interface VideoCaptureModalProps {
   onCaptured: (blob: Blob, mimeType: string) => void;
   onClose: () => void;
 }
+
+const DELAY_OPTIONS = [0, 5, 10] as const;
+const AUTO_STOP_OPTIONS = [0, 10] as const;
 
 export const VideoCaptureModal: React.FC<VideoCaptureModalProps> = ({
   label,
@@ -21,6 +24,9 @@ export const VideoCaptureModal: React.FC<VideoCaptureModalProps> = ({
   const chunksRef = useRef<Blob[]>([]);
 
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [delaySec, setDelaySec] = useState<number>(5);
+  const [autoStopSec, setAutoStopSec] = useState<number>(10);
+  const [countdown, setCountdown] = useState<number | null>(null);
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -67,13 +73,7 @@ export const VideoCaptureModal: React.FC<VideoCaptureModalProps> = ({
     };
   }, [facingMode]);
 
-  useEffect(() => {
-    if (!recording) return;
-    const id = window.setInterval(() => setElapsed((e) => e + 1), 1000);
-    return () => window.clearInterval(id);
-  }, [recording]);
-
-  const startRecording = () => {
+  const beginMediaRecorder = () => {
     if (!streamRef.current) return;
     chunksRef.current = [];
     const preferredTypes = [
@@ -83,8 +83,9 @@ export const VideoCaptureModal: React.FC<VideoCaptureModalProps> = ({
       'video/webm',
     ];
     const mimeType =
-      preferredTypes.find((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) ??
-      '';
+      preferredTypes.find(
+        (t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t),
+      ) ?? '';
 
     try {
       const recorder = mimeType
@@ -117,7 +118,43 @@ export const VideoCaptureModal: React.FC<VideoCaptureModalProps> = ({
       recorderRef.current.stop();
     }
     setRecording(false);
+    setCountdown(null);
   };
+
+  useEffect(() => {
+    if (countdown === null) return;
+    if (countdown <= 0) {
+      setCountdown(null);
+      beginMediaRecorder();
+      return;
+    }
+    const id = window.setTimeout(() => setCountdown((c) => (c !== null ? c - 1 : null)), 1000);
+    return () => window.clearTimeout(id);
+  }, [countdown]);
+
+  useEffect(() => {
+    if (!recording) return;
+    const id = window.setInterval(() => {
+      setElapsed((e) => {
+        const next = e + 1;
+        if (autoStopSec > 0 && next >= autoStopSec) {
+          stopRecording();
+        }
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [recording, autoStopSec]);
+
+  const handleRecordClick = () => {
+    if (delaySec > 0) {
+      setCountdown(delaySec);
+    } else {
+      beginMediaRecorder();
+    }
+  };
+
+  const isBusy = recording || countdown !== null;
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={`Record video for ${label}`}>
@@ -139,33 +176,79 @@ export const VideoCaptureModal: React.FC<VideoCaptureModalProps> = ({
             <>
               <video ref={videoRef} playsInline muted className="camera-preview" />
               <ReferenceLineOverlay y={referenceLineY} showLabel />
+              {countdown !== null && countdown > 0 && (
+                <div className="countdown-overlay" aria-live="assertive">
+                  <span>{countdown}</span>
+                </div>
+              )}
               {recording && (
                 <div className="rec-pill">
                   <span className="rec-dot" /> REC 0:{String(elapsed).padStart(2, '0')}
+                  {autoStopSec > 0 ? ` / 0:${String(autoStopSec).padStart(2, '0')}` : ''}
                 </div>
               )}
             </>
           )}
         </div>
 
+        <div className="camera-timer-row">
+          <div className="timer-group">
+            <Timer size={14} />
+            <span className="muted-xs">Delay</span>
+            {DELAY_OPTIONS.map((sec) => (
+              <button
+                key={sec}
+                type="button"
+                disabled={isBusy}
+                className={`conf-pill ${delaySec === sec ? 'is-selected' : ''}`}
+                onClick={() => setDelaySec(sec)}
+              >
+                {sec === 0 ? 'Off' : `${sec}s`}
+              </button>
+            ))}
+          </div>
+          <div className="timer-group">
+            <span className="muted-xs">Auto-stop</span>
+            {AUTO_STOP_OPTIONS.map((sec) => (
+              <button
+                key={sec}
+                type="button"
+                disabled={isBusy}
+                className={`conf-pill ${autoStopSec === sec ? 'is-selected' : ''}`}
+                onClick={() => setAutoStopSec(sec)}
+              >
+                {sec === 0 ? 'Off' : `${sec}s`}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="camera-controls">
           <button
             type="button"
             className="btn btn-secondary"
-            disabled={recording}
+            disabled={isBusy}
             onClick={() => setFacingMode((m) => (m === 'environment' ? 'user' : 'environment'))}
           >
             <RefreshCw size={16} /> Flip
           </button>
 
-          {!recording ? (
+          {countdown !== null ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setCountdown(null)}
+            >
+              Cancel Timer
+            </button>
+          ) : !recording ? (
             <button
               type="button"
               className="btn btn-danger"
               disabled={!!error}
-              onClick={startRecording}
+              onClick={handleRecordClick}
             >
-              <Camera size={18} /> Start Recording
+              <Camera size={18} /> {delaySec > 0 ? `Record (${delaySec}s)` : 'Start Recording'}
             </button>
           ) : (
             <button type="button" className="btn btn-primary" onClick={stopRecording}>

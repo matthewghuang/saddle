@@ -324,15 +324,16 @@ h1, h2, h3, p {
 .video-frame {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9;
   background: #000;
   border-radius: 10px;
   overflow: hidden;
 }
 
 .video-el {
+  display: block;
   width: 100%;
-  height: 100%;
+  height: auto;
+  max-height: 68dvh;
   object-fit: contain;
 }
 
@@ -398,16 +399,17 @@ h1, h2, h3, p {
 .grab-thumb-wrap {
   position: relative;
   width: 160px;
-  aspect-ratio: 16 / 9;
+  background: #000;
   border-radius: 8px;
   overflow: hidden;
   border: 1px solid var(--border);
 }
 
 .grab-thumb {
+  display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto;
+  object-fit: contain;
 }
 
 /* Reference Line */
@@ -497,18 +499,23 @@ h1, h2, h3, p {
 .compare-media-box {
   position: relative;
   width: 100%;
-  aspect-ratio: 4 / 3;
+  min-height: 140px;
   background: #000;
   border-radius: 8px;
   overflow: hidden;
   border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .compare-media-box img,
 .compare-media-box video {
+  display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto;
+  max-height: 55dvh;
+  object-fit: contain;
 }
 
 .compare-placeholder {
@@ -741,16 +748,17 @@ h1, h2, h3, p {
 .camera-stage {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9;
   background: #000;
   border-radius: 10px;
   overflow: hidden;
 }
 
 .camera-preview {
+  display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto;
+  max-height: 65dvh;
+  object-fit: contain;
 }
 
 .camera-error {
@@ -1022,4 +1030,120 @@ h1, h2, h3, p {
 
 .summary-3d-stat strong {
   font-size: 1.05rem;
+}
+
+/* Video Scrub Bar */
+.scrub-bar {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 2px 0;
+}
+
+/* Delta Banner */
+.delta-banner {
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Playback Controls */
+.playback-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Camera Self-Timer */
+.countdown-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 4.5rem;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.7);
+}
+
+.camera-timer-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.timer-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Overlay / Flicker & Fullscreen Compare */
+.compare-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.overlay-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.overlay-box {
+  position: relative;
+}
+
+.overlay-img-base {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 68dvh;
+  object-fit: contain;
+}
+
+.overlay-img-top {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.overlay-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.compare-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--bg);
+  overflow-y: auto;
+  padding: 14px;
+}
+
+.compare-fullscreen-inner {
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.compare-fullscreen .compare-media-box img,
+.compare-fullscreen .compare-media-box video {
+  max-height: 76dvh;
 }

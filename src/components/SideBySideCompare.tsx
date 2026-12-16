@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Lock, Pause, Play, Unlock } from 'lucide-react';
+import { Layers, Lock, Maximize2, Pause, Play, Unlock, X } from 'lucide-react';
 import type { SetbackMedia } from '../storage/mediaStore';
 import { ReferenceLineOverlay } from './ReferenceLineOverlay';
 
@@ -14,6 +14,8 @@ interface SideBySideCompareProps {
   onChangeReferenceLineY: (y: number) => void;
 }
 
+type CompareMode = 'screengrab' | 'overlay' | 'clip';
+
 export const SideBySideCompare: React.FC<SideBySideCompareProps> = ({
   labelA,
   labelB,
@@ -24,8 +26,11 @@ export const SideBySideCompare: React.FC<SideBySideCompareProps> = ({
   onToggleLineEditable,
   onChangeReferenceLineY,
 }) => {
-  const [mode, setMode] = useState<'screengrab' | 'clip'>('screengrab');
+  const [mode, setMode] = useState<CompareMode>('screengrab');
   const [playing, setPlaying] = useState(false);
+  const [overlayOpacity, setOverlayOpacity] = useState(0.5);
+  const [flickerB, setFlickerB] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [urlA, setUrlA] = useState<string | null>(null);
   const [urlB, setUrlB] = useState<string | null>(null);
   const vidARef = useRef<HTMLVideoElement>(null);
@@ -81,24 +86,37 @@ export const SideBySideCompare: React.FC<SideBySideCompareProps> = ({
     }
   };
 
-  return (
-    <section className="card compare-card">
+  const effectiveB = flickerB ? 1 : overlayOpacity;
+
+  const content = (
+    <>
       <div className="compare-header">
         <div>
-          <h3>Side-by-Side Back Angle</h3>
+          <h3>Compare A vs. B</h3>
           <p className="muted-sm">Shared fixed horizontal line across both views.</p>
         </div>
-        <button
-          type="button"
-          className={`btn btn-sm ${lineEditable ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={onToggleLineEditable}
-        >
-          {lineEditable ? <Unlock size={14} /> : <Lock size={14} />}
-          {lineEditable ? 'Lock Line' : 'Move Line'}
-        </button>
+        <div className="compare-header-actions">
+          <button
+            type="button"
+            className={`btn btn-sm ${lineEditable ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={onToggleLineEditable}
+          >
+            {lineEditable ? <Unlock size={14} /> : <Lock size={14} />}
+            {lineEditable ? 'Lock' : 'Line'}
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => setExpanded((e) => !e)}
+            aria-label={expanded ? 'Close fullscreen compare' : 'Expand fullscreen compare'}
+            title={expanded ? 'Close' : 'Fullscreen'}
+          >
+            {expanded ? <X size={18} /> : <Maximize2 size={16} />}
+          </button>
+        </div>
       </div>
 
-      <div className="compare-tabs">
+      <div className="compare-tabs tabs-3">
         <button
           type="button"
           className={`tab-btn ${mode === 'screengrab' ? 'active' : ''}`}
@@ -107,37 +125,46 @@ export const SideBySideCompare: React.FC<SideBySideCompareProps> = ({
             setPlaying(false);
           }}
         >
-          Screengrabs
+          Side-by-Side
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${mode === 'overlay' ? 'active' : ''}`}
+          onClick={() => {
+            setMode('overlay');
+            setPlaying(false);
+          }}
+        >
+          <Layers size={13} /> Overlay
         </button>
         <button
           type="button"
           className={`tab-btn ${mode === 'clip' ? 'active' : ''}`}
           onClick={() => setMode('clip')}
         >
-          Trimmed Clips
+          Clips
         </button>
       </div>
 
-      <div className="compare-grid">
-        <div className="compare-pane">
-          <div className="compare-pane-label">A · {labelA}</div>
-          <div className="compare-media-box">
-            {mode === 'screengrab' ? (
-              mediaA?.screenshotDataUrl ? (
-                <img src={mediaA.screenshotDataUrl} alt={`Setback A (${labelA})`} />
-              ) : (
-                <div className="compare-placeholder">No screengrab</div>
-              )
-            ) : urlA ? (
-              <video
-                ref={vidARef}
-                src={urlA}
-                playsInline
-                muted
-                onTimeUpdate={() => handleTimeLoop(vidARef.current, mediaA)}
+      {mode === 'overlay' ? (
+        <div className="overlay-compare">
+          <div className="compare-media-box overlay-box">
+            {mediaA?.screenshotDataUrl ? (
+              <img
+                src={mediaA.screenshotDataUrl}
+                alt={`Setback A (${labelA})`}
+                className="overlay-img-base"
               />
             ) : (
-              <div className="compare-placeholder">No clip</div>
+              <div className="compare-placeholder">Grab A & B screengrabs to overlay</div>
+            )}
+            {mediaB?.screenshotDataUrl && (
+              <img
+                src={mediaB.screenshotDataUrl}
+                alt={`Setback B (${labelB})`}
+                className="overlay-img-top"
+                style={{ opacity: effectiveB }}
+              />
             )}
             <ReferenceLineOverlay
               y={referenceLineY}
@@ -146,37 +173,94 @@ export const SideBySideCompare: React.FC<SideBySideCompareProps> = ({
               showLabel={false}
             />
           </div>
-        </div>
 
-        <div className="compare-pane">
-          <div className="compare-pane-label">B · {labelB}</div>
-          <div className="compare-media-box">
-            {mode === 'screengrab' ? (
-              mediaB?.screenshotDataUrl ? (
-                <img src={mediaB.screenshotDataUrl} alt={`Setback B (${labelB})`} />
-              ) : (
-                <div className="compare-placeholder">No screengrab</div>
-              )
-            ) : urlB ? (
-              <video
-                ref={vidBRef}
-                src={urlB}
-                playsInline
-                muted
-                onTimeUpdate={() => handleTimeLoop(vidBRef.current, mediaB)}
+          <div className="overlay-controls">
+            <div className="relative-slider-row">
+              <span className="end-tag tag-a">A</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={overlayOpacity}
+                onChange={(e) => setOverlayOpacity(Number(e.target.value))}
+                aria-label="Overlay blend between A and B"
               />
-            ) : (
-              <div className="compare-placeholder">No clip</div>
-            )}
-            <ReferenceLineOverlay
-              y={referenceLineY}
-              editable={lineEditable}
-              onChangeY={onChangeReferenceLineY}
-              showLabel={false}
-            />
+              <span className="end-tag tag-b">B</span>
+            </div>
+            <button
+              type="button"
+              className={`btn btn-secondary btn-sm ${flickerB ? 'btn-primary' : ''}`}
+              onPointerDown={() => setFlickerB(true)}
+              onPointerUp={() => setFlickerB(false)}
+              onPointerLeave={() => setFlickerB(false)}
+              onPointerCancel={() => setFlickerB(false)}
+            >
+              Hold to Flicker B
+            </button>
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="compare-grid">
+          <div className="compare-pane">
+            <div className="compare-pane-label">A · {labelA}</div>
+            <div className="compare-media-box">
+              {mode === 'screengrab' ? (
+                mediaA?.screenshotDataUrl ? (
+                  <img src={mediaA.screenshotDataUrl} alt={`Saddle A (${labelA})`} />
+                ) : (
+                  <div className="compare-placeholder">No screengrab</div>
+                )
+              ) : urlA ? (
+                <video
+                  ref={vidARef}
+                  src={urlA}
+                  playsInline
+                  muted
+                  onTimeUpdate={() => handleTimeLoop(vidARef.current, mediaA)}
+                />
+              ) : (
+                <div className="compare-placeholder">No clip</div>
+              )}
+              <ReferenceLineOverlay
+                y={referenceLineY}
+                editable={lineEditable}
+                onChangeY={onChangeReferenceLineY}
+                showLabel={false}
+              />
+            </div>
+          </div>
+
+          <div className="compare-pane">
+            <div className="compare-pane-label">B · {labelB}</div>
+            <div className="compare-media-box">
+              {mode === 'screengrab' ? (
+                mediaB?.screenshotDataUrl ? (
+                  <img src={mediaB.screenshotDataUrl} alt={`Saddle B (${labelB})`} />
+                ) : (
+                  <div className="compare-placeholder">No screengrab</div>
+                )
+              ) : urlB ? (
+                <video
+                  ref={vidBRef}
+                  src={urlB}
+                  playsInline
+                  muted
+                  onTimeUpdate={() => handleTimeLoop(vidBRef.current, mediaB)}
+                />
+              ) : (
+                <div className="compare-placeholder">No clip</div>
+              )}
+              <ReferenceLineOverlay
+                y={referenceLineY}
+                editable={lineEditable}
+                onChangeY={onChangeReferenceLineY}
+                showLabel={false}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {mode === 'clip' && (urlA || urlB) && (
         <div className="compare-play-row">
@@ -186,6 +270,16 @@ export const SideBySideCompare: React.FC<SideBySideCompareProps> = ({
           </button>
         </div>
       )}
-    </section>
+    </>
   );
+
+  if (expanded) {
+    return (
+      <div className="compare-fullscreen" role="dialog" aria-modal="true" aria-label="Fullscreen comparison">
+        <div className="compare-fullscreen-inner">{content}</div>
+      </div>
+    );
+  }
+
+  return <section className="card compare-card">{content}</section>;
 };

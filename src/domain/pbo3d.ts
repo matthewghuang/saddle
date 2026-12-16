@@ -1,5 +1,3 @@
-import type { ConfidenceLevel } from './pbo';
-
 export interface SaddlePoint3D {
   height: number; // mm
   setback: number; // mm
@@ -18,12 +16,12 @@ export interface AxisLock3D {
   tilt: boolean;
 }
 
+export type ComparisonWinner = 'A' | 'B' | 'tie';
+
 export interface Observation3D {
   a: SaddlePoint3D;
   b: SaddlePoint3D;
-  winner: 'A' | 'B' | 'tie';
-  strength: number; // 0..1
-  confidence: ConfidenceLevel;
+  winner: ComparisonWinner;
 }
 
 export interface GPModel3D {
@@ -36,12 +34,7 @@ export interface GPModel3D {
   bestMean: number;
 }
 
-const CONFIDENCE_BETA: Record<ConfidenceLevel, number> = {
-  low: 0.75,
-  medium: 1.8,
-  high: 3.2,
-};
-
+const BETA = 2.4;
 const LENGTHSCALE = 0.36;
 const JITTER = 1e-3;
 
@@ -118,7 +111,7 @@ export function denormalizePoint3D(
   bounds: SaddleBounds3D,
 ): SaddlePoint3D {
   const denorm = (t: number, [lo, hi]: [number, number]) =>
-    Math.round((lo + t * (hi - lo)) * 2) / 2; // 0.5 increment
+    Math.round((lo + t * (hi - lo)) * 2) / 2;
   return {
     height: denorm(u[0], bounds.height),
     setback: denorm(u[1], bounds.setback),
@@ -145,9 +138,6 @@ function halton(index: number, base: number): number {
   return result;
 }
 
-/**
- * Fits an observed-points 3D Preferential Gaussian Process (Laplace approximation).
- */
 export function fitPreferentialGP3D(
   bounds: SaddleBounds3D,
   observations: Observation3D[],
@@ -164,7 +154,6 @@ export function fitPreferentialGP3D(
     };
   }
 
-  // Deduplicate observed points in normalized space
   const points: [number, number, number][] = [];
   const findOrAdd = (p: SaddlePoint3D): number => {
     const u = normalizePoint3D(p, bounds);
@@ -180,13 +169,11 @@ export function fitPreferentialGP3D(
     return points.length - 1;
   };
 
-  const mapped = observations.map((obs) => {
-    const iA = findOrAdd(obs.a);
-    const iB = findOrAdd(obs.b);
-    const baseBeta = CONFIDENCE_BETA[obs.confidence];
-    const scale = 0.5 + 0.5 * Math.max(0, Math.min(1, obs.strength));
-    return { iA, iB, winner: obs.winner, beta: baseBeta * scale };
-  });
+  const mapped = observations.map((obs) => ({
+    iA: findOrAdd(obs.a),
+    iB: findOrAdd(obs.b),
+    winner: obs.winner,
+  }));
 
   const m = points.length;
   const K: number[][] = Array.from({ length: m }, (_, i) =>
@@ -205,14 +192,14 @@ export function fitPreferentialGP3D(
       grad[i] = -s;
     }
 
-    for (const { iA, iB, winner, beta } of mapped) {
+    for (const { iA, iB, winner } of mapped) {
       if (iA === iB) continue;
       if (winner === 'B' || winner === 'A') {
         const winIdx = winner === 'B' ? iB : iA;
         const loseIdx = winner === 'B' ? iA : iB;
-        const p = sigmoid(beta * (f[winIdx] - f[loseIdx]));
-        const g = beta * (1 - p);
-        const w = beta * beta * p * (1 - p);
+        const p = sigmoid(BETA * (f[winIdx] - f[loseIdx]));
+        const g = BETA * (1 - p);
+        const w = BETA * BETA * p * (1 - p);
         grad[winIdx] += g;
         grad[loseIdx] -= g;
         H[winIdx][winIdx] += w;
@@ -220,9 +207,9 @@ export function fitPreferentialGP3D(
         H[winIdx][loseIdx] -= w;
         H[loseIdx][winIdx] -= w;
       } else {
-        const p = sigmoid(beta * (f[iB] - f[iA]));
-        const g = beta * (1 - 2 * p);
-        const w = 2 * beta * beta * p * (1 - p);
+        const p = sigmoid(BETA * (f[iB] - f[iA]));
+        const g = BETA * (1 - 2 * p);
+        const w = 2 * BETA * BETA * p * (1 - p);
         grad[iB] += g;
         grad[iA] -= g;
         H[iB][iB] += w;
@@ -246,10 +233,10 @@ export function fitPreferentialGP3D(
   }
 
   const Hfinal: number[][] = Kinv.map((row) => row.slice());
-  for (const { iA, iB, winner, beta } of mapped) {
+  for (const { iA, iB, winner } of mapped) {
     if (iA === iB) continue;
-    const p = sigmoid(beta * (f[iB] - f[iA]));
-    const w = (winner === 'tie' ? 2 : 1) * beta * beta * p * (1 - p);
+    const p = sigmoid(BETA * (f[iB] - f[iA]));
+    const w = (winner === 'tie' ? 2 : 1) * BETA * BETA * p * (1 - p);
     Hfinal[iB][iB] += w;
     Hfinal[iA][iA] += w;
     Hfinal[iB][iA] -= w;
@@ -281,7 +268,6 @@ export function predictGP3D(
   if (m === 0) return { mean: 0, std: 1 };
 
   const kStar = model.points.map((pt) => rbfKernel(u, pt));
-  // alpha = Kinv * f
   let mean = 0;
   const KinvK = new Array<number>(m).fill(0);
   for (let i = 0; i < m; i++) {
@@ -295,7 +281,6 @@ export function predictGP3D(
     KinvK[i] = kk;
   }
 
-  // Posterior variance: k(u,u) - k*^T Kinv k* + (Kinv k*)^T Hinv (Kinv k*)
   let vPrior = 1 + JITTER;
   for (let i = 0; i < m; i++) vPrior -= kStar[i] * KinvK[i];
   let vPost = 0;
@@ -307,9 +292,6 @@ export function predictGP3D(
   return { mean, std: Math.sqrt(Math.max(1e-6, vPrior + vPost)) };
 }
 
-/**
- * Selects the next 3D challenger maximizing Expected Improvement over unlocked axes.
- */
 export function selectNextChallenger3D(
   model: GPModel3D,
   incumbent: SaddlePoint3D,
@@ -346,7 +328,34 @@ export function selectNextChallenger3D(
   return denormalizePoint3D(bestU, model.bounds);
 }
 
-export function formatSaddle3D(p: SaddlePoint3D): string {
-  const tiltSign = p.tilt > 0 ? '+' : '';
-  return `H ${p.height.toFixed(1)} · S ${p.setback.toFixed(1)} · T ${tiltSign}${p.tilt.toFixed(1)}°`;
+export function formatSaddle3D(p: SaddlePoint3D, locked?: AxisLock3D): string {
+  const parts: string[] = [];
+  if (!locked?.height) parts.push(`H ${p.height.toFixed(1)}mm`);
+  if (!locked?.setback) parts.push(`S ${p.setback.toFixed(1)}mm`);
+  if (!locked?.tilt) {
+    const sign = p.tilt > 0 ? '+' : '';
+    parts.push(`T ${sign}${p.tilt.toFixed(1)}°`);
+  }
+  return parts.length > 0 ? parts.join(' · ') : `H ${p.height.toFixed(1)}mm`;
+}
+
+export function formatSaddleDelta(
+  from: SaddlePoint3D,
+  to: SaddlePoint3D,
+  locked?: AxisLock3D,
+): string | null {
+  const parts: string[] = [];
+  if (!locked?.height) {
+    const dh = Math.round((to.height - from.height) * 10) / 10;
+    if (dh !== 0) parts.push(`${dh > 0 ? '↑' : '↓'} ${dh > 0 ? '+' : ''}${dh.toFixed(1)}mm`);
+  }
+  if (!locked?.setback) {
+    const ds = Math.round((to.setback - from.setback) * 10) / 10;
+    if (ds !== 0) parts.push(`${ds > 0 ? 'Back' : 'Fwd'} ${ds > 0 ? '+' : ''}${ds.toFixed(1)}mm`);
+  }
+  if (!locked?.tilt) {
+    const dt = Math.round((to.tilt - from.tilt) * 10) / 10;
+    if (dt !== 0) parts.push(`Tilt ${dt > 0 ? '+' : ''}${dt.toFixed(1)}°`);
+  }
+  return parts.length > 0 ? parts.join(' · ') : null;
 }

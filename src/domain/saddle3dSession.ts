@@ -1,19 +1,15 @@
 import {
-  computeCompositeScore,
-  PHI,
-  type ConfidenceLevel,
-  type MeasureScores,
-  type MeasureWeights,
-} from './goldenSection';
-import {
   denormalizePoint3D,
   fitPreferentialGP3D,
   selectNextChallenger3D,
   type AxisLock3D,
+  type ComparisonWinner,
   type Observation3D,
   type SaddleBounds3D,
   type SaddlePoint3D,
 } from './pbo3d';
+
+const PHI = (Math.sqrt(5) - 1) / 2;
 
 export interface Saddle3DNode {
   id: string;
@@ -25,11 +21,7 @@ export interface Saddle3DRecord {
   iteration: number;
   pointA: Saddle3DNode;
   pointB: Saddle3DNode;
-  scores: MeasureScores;
-  weights: MeasureWeights;
-  compositeScore: number;
-  winner: 'A' | 'B' | 'tie';
-  confidence: ConfidenceLevel;
+  winner: ComparisonWinner;
   timestamp: number;
 }
 
@@ -63,8 +55,6 @@ function historyToObs3D(history: Saddle3DRecord[]): Observation3D[] {
     a: rec.pointA.coords,
     b: rec.pointB.coords,
     winner: rec.winner,
-    strength: Math.min(1, Math.abs(rec.compositeScore) / 5),
-    confidence: rec.confidence,
   }));
 }
 
@@ -118,23 +108,13 @@ export function createSaddle3DSession(
 
 export function advanceSaddle3D(
   session: Saddle3DSession,
-  scores: MeasureScores,
-  weights: MeasureWeights,
-  confidence: ConfidenceLevel = 'high',
+  winner: ComparisonWinner,
 ): Saddle3DSession {
-  const compositeScore = computeCompositeScore(scores, weights);
-  const winner: 'A' | 'B' | 'tie' =
-    compositeScore < 0 ? 'A' : compositeScore > 0 ? 'B' : 'tie';
-
   const record: Saddle3DRecord = {
     iteration: session.iteration,
     pointA: session.pointA,
     pointB: session.pointB,
-    scores: { ...scores },
-    weights: { ...weights },
-    compositeScore,
     winner,
-    confidence,
     timestamp: Date.now(),
   };
 

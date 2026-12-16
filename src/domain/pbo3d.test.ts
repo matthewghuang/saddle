@@ -21,8 +21,6 @@ describe('3D Preferential Bayesian Optimization (pbo3d)', () => {
         a: { height: 720, setback: 60, tilt: -1.5 },
         b: incumbent,
         winner: 'B',
-        strength: 1,
-        confidence: 'high',
       },
     ];
 
@@ -54,13 +52,7 @@ describe('3D Preferential Bayesian Optimization (pbo3d)', () => {
 
     for (let step = 0; step < 12; step++) {
       const winner = utility(challenger) > utility(incumbent) ? 'B' : 'A';
-      obs.push({
-        a: incumbent,
-        b: challenger,
-        winner,
-        strength: 1,
-        confidence: 'high',
-      });
+      obs.push({ a: incumbent, b: challenger, winner });
       if (winner === 'B') incumbent = challenger;
       const model = fitPreferentialGP3D(BOUNDS, obs);
       challenger = selectNextChallenger3D(model, incumbent, {

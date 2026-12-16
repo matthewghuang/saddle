@@ -21,7 +21,7 @@ export const Summary3DView: React.FC<Summary3DViewProps> = ({
     <section className="card summary-card">
       <div className="summary-hero">
         <CheckCircle2 size={32} className="success-icon" />
-        <span className="muted-sm">Recommended 3D Saddle Position</span>
+        <span className="muted-sm">Recommended Saddle Position</span>
         <div className="summary-3d-grid">
           <div className="summary-3d-stat">
             <span className="muted-xs">Height</span>
@@ -43,20 +43,23 @@ export const Summary3DView: React.FC<Summary3DViewProps> = ({
 
       {session.history.length > 0 && (
         <div className="history-block">
-          <h3>Iteration History ({session.history.length})</h3>
+          <h3>Comparison History ({session.history.length})</h3>
           <div className="history-list">
             {session.history.map((rec) => (
               <div key={rec.iteration} className="history-row">
                 <div className="history-main">
                   <strong>#{rec.iteration}</strong>
-                  <span className="muted-xs">A: {formatSaddle3D(rec.pointA.coords)}</span>
-                  <span className="muted-xs">B: {formatSaddle3D(rec.pointB.coords)}</span>
+                  <span className="muted-xs">
+                    A: {formatSaddle3D(rec.pointA.coords, session.locked)}
+                  </span>
+                  <span className="muted-xs">
+                    B: {formatSaddle3D(rec.pointB.coords, session.locked)}
+                  </span>
                 </div>
                 <div className="history-meta">
                   <span className={`winner-pill winner-${rec.winner}`}>
-                    {rec.winner === 'tie' ? 'Tie' : `Winner: ${rec.winner}`}
+                    {rec.winner === 'tie' ? 'Same' : `${rec.winner} better`}
                   </span>
-                  <span className="muted-xs">{rec.confidence}</span>
                 </div>
               </div>
             ))}

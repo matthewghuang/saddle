@@ -1,5 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Image as ImageIcon, Pause, Play, Scissors, Upload } from 'lucide-react';
+import {
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  Image as ImageIcon,
+  Pause,
+  Play,
+  Scissors,
+  Upload,
+} from 'lucide-react';
 import type { SetbackMedia } from '../storage/mediaStore';
 import { ReferenceLineOverlay } from './ReferenceLineOverlay';
 import { VideoCaptureModal } from './VideoCaptureModal';
@@ -8,6 +17,7 @@ interface MediaEditorProps {
   metricLabel?: string;
   slotLabel: 'A' | 'B';
   setbackMm: string;
+  deltaText?: string | null;
   pointId: string;
   reused: boolean;
   media: SetbackMedia | null;
@@ -17,10 +27,13 @@ interface MediaEditorProps {
   onSaveMedia: (media: SetbackMedia) => void;
 }
 
+const SPEEDS = [1, 0.5, 0.25] as const;
+
 export const MediaEditor: React.FC<MediaEditorProps> = ({
   metricLabel = 'Setback',
   slotLabel,
   setbackMm,
+  deltaText,
   pointId,
   reused,
   media,
@@ -34,6 +47,7 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [showCamera, setShowCamera] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [currentTime, setCurrentTime] = useState(0);
 
   useEffect(() => {
@@ -45,6 +59,12 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({
     setVideoUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [media?.videoBlob]);
+
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate, videoUrl]);
 
   const handleVideoFile = (blob: Blob, mimeType: string) => {
     const next: SetbackMedia = {
@@ -72,6 +92,7 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({
   const handleLoadedMetadata = () => {
     const video = videoRef.current;
     if (!video || !media) return;
+    video.playbackRate = playbackRate;
     const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
     if (dur > 0 && (media.duration === 0 || media.trimEnd === 0)) {
       onSaveMedia({
@@ -106,11 +127,28 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({
       if (video.currentTime < media.trimStart || (end > 0 && video.currentTime >= end)) {
         video.currentTime = media.trimStart;
       }
+      video.playbackRate = playbackRate;
       video.play().then(() => setPlaying(true)).catch(() => {});
     } else {
       video.pause();
       setPlaying(false);
     }
+  };
+
+  const stepFrame = (delta: number) => {
+    const video = videoRef.current;
+    if (!video || !media) return;
+    video.pause();
+    setPlaying(false);
+    const maxDur = media.duration || video.duration || 0;
+    const next = Math.max(0, Math.min(maxDur, video.currentTime + delta));
+    video.currentTime = next;
+    setCurrentTime(next);
+  };
+
+  const cycleSpeed = () => {
+    const idx = SPEEDS.indexOf(playbackRate as (typeof SPEEDS)[number]);
+    setPlaybackRate(SPEEDS[(idx + 1) % SPEEDS.length]);
   };
 
   const updateTrim = (field: 'trimStart' | 'trimEnd', value: number) => {
@@ -172,6 +210,12 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({
         </span>
       </div>
 
+      {deltaText && !reused && (
+        <div className="delta-banner" aria-label={`Adjustment delta for ${metricLabel} ${slotLabel}`}>
+          <span className="muted-xs">Change:</span> <strong>{deltaText}</strong>
+        </div>
+      )}
+
       <div className="media-actions">
         <button
           type="button"
@@ -218,11 +262,53 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({
             />
           </div>
 
+          {duration > 0 && (
+            <input
+              type="range"
+              className="scrub-bar"
+              min={0}
+              max={duration}
+              step={0.05}
+              value={Math.min(currentTime, duration)}
+              onChange={(e) => {
+                const t = Number(e.target.value);
+                setCurrentTime(t);
+                if (videoRef.current) videoRef.current.currentTime = t;
+              }}
+              aria-label={`Scrub ${metricLabel} ${slotLabel} video`}
+            />
+          )}
+
           <div className="video-toolbar">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={togglePlay}>
-              {playing ? <Pause size={15} /> : <Play size={15} />}
-              {playing ? 'Pause' : 'Play Trim'}
-            </button>
+            <div className="playback-controls">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => stepFrame(-0.05)}
+                aria-label="Step back 0.05s"
+              >
+                <ChevronLeft size={15} />
+              </button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={togglePlay}>
+                {playing ? <Pause size={15} /> : <Play size={15} />}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => stepFrame(0.05)}
+                aria-label="Step forward 0.05s"
+              >
+                <ChevronRight size={15} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={cycleSpeed}
+                aria-label="Playback speed"
+              >
+                {playbackRate}x
+              </button>
+            </div>
             <span className="time-readout">
               {currentTime.toFixed(1)}s / {duration.toFixed(1)}s
             </span>
@@ -231,7 +317,7 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({
               className="btn btn-primary btn-sm"
               onClick={captureScreengrab}
             >
-              <ImageIcon size={15} /> Screengrab
+              <ImageIcon size={15} /> Grab
             </button>
           </div>
 
