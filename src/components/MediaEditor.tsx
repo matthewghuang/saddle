@@ -7,8 +7,10 @@ import {
   Pause,
   Play,
   Scissors,
+  Sparkles,
   Upload,
 } from 'lucide-react';
+import { analyzeVideoPose } from '../domain/poseAnalysis';
 import type { SetbackMedia } from '../storage/mediaStore';
 import { ReferenceLineOverlay } from './ReferenceLineOverlay';
 import { VideoCaptureModal } from './VideoCaptureModal';
@@ -49,6 +51,9 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({
   const [playing, setPlaying] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [currentTime, setCurrentTime] = useState(0);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analyzePct, setAnalyzePct] = useState(0);
+  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!media?.videoBlob) {
@@ -75,11 +80,13 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({
       trimEnd: 0,
       duration: 0,
       screenshotDataUrl: null,
+      poseAnalysis: null,
       updatedAt: Date.now(),
     };
     onSaveMedia(next);
     setShowCamera(false);
     setPlaying(false);
+    setAnalyzeError(null);
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -107,7 +114,7 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({
 
   const handleTimeUpdate = () => {
     const video = videoRef.current;
-    if (!video || !media) return;
+    if (!video || !media || analyzing) return;
     const t = video.currentTime;
     setCurrentTime(t);
     const end = media.trimEnd > 0 ? media.trimEnd : media.duration;
@@ -192,9 +199,37 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({
     });
   };
 
+  const handleAnalyzePose = async () => {
+    const video = videoRef.current;
+    if (!video || !media) return;
+    setAnalyzing(true);
+    setAnalyzePct(0);
+    setAnalyzeError(null);
+    try {
+      const result = await analyzeVideoPose(
+        video,
+        media.trimStart,
+        media.trimEnd,
+        setAnalyzePct,
+      );
+      onSaveMedia({
+        ...media,
+        screenshotDataUrl: result.skeletonDataUrl,
+        poseAnalysis: result,
+        updatedAt: Date.now(),
+      });
+      setCurrentTime(result.bdcTime);
+    } catch (err) {
+      setAnalyzeError(err instanceof Error ? err.message : 'Pose analysis failed.');
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
   const duration = media?.duration || 0;
   const trimStart = media?.trimStart ?? 0;
   const trimEnd = media?.trimEnd && media.trimEnd > 0 ? media.trimEnd : duration;
+  const pose = media?.poseAnalysis;
 
   return (
     <section className={`card setback-card slot-${slotLabel.toLowerCase()}`}>
@@ -231,6 +266,17 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({
         >
           <Upload size={15} /> Upload
         </button>
+        {videoUrl && (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={analyzing || duration <= 0}
+            onClick={handleAnalyzePose}
+          >
+            <Sparkles size={15} />
+            {analyzing ? `Analyzing ${analyzePct}%` : 'AI Pose'}
+          </button>
+        )}
         <input
           ref={fileInputRef}
           type="file"
@@ -240,6 +286,25 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({
           aria-label={`Upload video for ${metricLabel} ${slotLabel}`}
         />
       </div>
+
+      {analyzeError && <p className="error-text" role="alert">{analyzeError}</p>}
+
+      {pose && (
+        <div className="pose-stats-row" aria-label={`Pose kinematics for ${metricLabel} ${slotLabel}`}>
+          <div className="pose-stat">
+            <span className="muted-xs">Knee (BDC)</span>
+            <strong>{pose.maxKneeAngle}°</strong>
+          </div>
+          <div className="pose-stat">
+            <span className="muted-xs">Hip (TDC)</span>
+            <strong>{pose.minHipAngle}°</strong>
+          </div>
+          <div className="pose-stat">
+            <span className="muted-xs">Back Angle</span>
+            <strong>{pose.avgBackAngle}°</strong>
+          </div>
+        </div>
+      )}
 
       {videoUrl ? (
         <div className="video-editor">
@@ -361,7 +426,9 @@ export const MediaEditor: React.FC<MediaEditorProps> = ({
 
           {media?.screenshotDataUrl && (
             <div className="grab-preview">
-              <span className="muted-sm">Saved Screengrab</span>
+              <span className="muted-sm">
+                {pose ? 'Auto-BDC Skeleton Screengrab' : 'Saved Screengrab'}
+              </span>
               <div className="grab-thumb-wrap">
                 <img
                   src={media.screenshotDataUrl}

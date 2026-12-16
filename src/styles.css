@@ -1147,3 +1147,57 @@ h1, h2, h3, p {
 .compare-fullscreen .compare-media-box video {
   max-height: 76dvh;
 }
+
+/* AI Pose Kinematics & Level Indicator */
+.pose-stats-row,
+.pose-diff-banner {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.pose-stat,
+.pose-diff-item {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+}
+
+.pose-stat strong {
+  font-size: 0.95rem;
+  color: var(--accent);
+}
+
+.pose-diff-item strong {
+  font-size: 0.74rem;
+  color: var(--text);
+}
+
+.aligned-badge {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.level-pill {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: rgba(0, 0, 0, 0.72);
+  color: var(--accent-a);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+}
+
+.level-pill.is-level {
+  color: var(--success);
+}

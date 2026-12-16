@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Layers, Lock, Maximize2, Pause, Play, Unlock, X } from 'lucide-react';
+import { Layers, Lock, Maximize2, Pause, Play, Sparkles, Unlock, X } from 'lucide-react';
 import type { SetbackMedia } from '../storage/mediaStore';
 import { ReferenceLineOverlay } from './ReferenceLineOverlay';
 
@@ -15,6 +15,12 @@ interface SideBySideCompareProps {
 }
 
 type CompareMode = 'screengrab' | 'overlay' | 'clip';
+
+function formatDegDiff(a: number, b: number): string {
+  const d = b - a;
+  const sign = d > 0 ? '+' : '';
+  return `${a}° → ${b}° (${sign}${d}°)`;
+}
 
 export const SideBySideCompare: React.FC<SideBySideCompareProps> = ({
   labelA,
@@ -86,6 +92,11 @@ export const SideBySideCompare: React.FC<SideBySideCompareProps> = ({
     }
   };
 
+  const poseA = mediaA?.poseAnalysis;
+  const poseB = mediaB?.poseAnalysis;
+  const isAutoAligned = Boolean(poseA?.alignedDataUrl && poseB?.alignedDataUrl);
+  const overlaySrcA = isAutoAligned ? poseA!.alignedDataUrl : mediaA?.screenshotDataUrl;
+  const overlaySrcB = isAutoAligned ? poseB!.alignedDataUrl : mediaB?.screenshotDataUrl;
   const effectiveB = flickerB ? 1 : overlayOpacity;
 
   const content = (
@@ -93,7 +104,11 @@ export const SideBySideCompare: React.FC<SideBySideCompareProps> = ({
       <div className="compare-header">
         <div>
           <h3>Compare A vs. B</h3>
-          <p className="muted-sm">Shared fixed horizontal line across both views.</p>
+          <p className="muted-sm">
+            {isAutoAligned
+              ? 'Auto-aligned on hip & torso (no tripod needed).'
+              : 'Run AI Pose on A & B for auto-aligned overlay.'}
+          </p>
         </div>
         <div className="compare-header-actions">
           <button
@@ -115,6 +130,23 @@ export const SideBySideCompare: React.FC<SideBySideCompareProps> = ({
           </button>
         </div>
       </div>
+
+      {poseA && poseB && (
+        <div className="pose-diff-banner" aria-label="Kinematics comparison A to B">
+          <div className="pose-diff-item">
+            <span className="muted-xs">Knee (BDC)</span>
+            <strong>{formatDegDiff(poseA.maxKneeAngle, poseB.maxKneeAngle)}</strong>
+          </div>
+          <div className="pose-diff-item">
+            <span className="muted-xs">Hip (TDC)</span>
+            <strong>{formatDegDiff(poseA.minHipAngle, poseB.minHipAngle)}</strong>
+          </div>
+          <div className="pose-diff-item">
+            <span className="muted-xs">Back Angle</span>
+            <strong>{formatDegDiff(poseA.avgBackAngle, poseB.avgBackAngle)}</strong>
+          </div>
+        </div>
+      )}
 
       <div className="compare-tabs tabs-3">
         <button
@@ -148,20 +180,25 @@ export const SideBySideCompare: React.FC<SideBySideCompareProps> = ({
 
       {mode === 'overlay' ? (
         <div className="overlay-compare">
+          {isAutoAligned && (
+            <span className="status-pill pill-reused aligned-badge">
+              <Sparkles size={12} /> Auto-aligned by Hip & Torso
+            </span>
+          )}
           <div className="compare-media-box overlay-box">
-            {mediaA?.screenshotDataUrl ? (
+            {overlaySrcA ? (
               <img
-                src={mediaA.screenshotDataUrl}
-                alt={`Setback A (${labelA})`}
+                src={overlaySrcA}
+                alt={`Saddle A (${labelA})`}
                 className="overlay-img-base"
               />
             ) : (
-              <div className="compare-placeholder">Grab A & B screengrabs to overlay</div>
+              <div className="compare-placeholder">Grab or analyze A & B to overlay</div>
             )}
-            {mediaB?.screenshotDataUrl && (
+            {overlaySrcB && (
               <img
-                src={mediaB.screenshotDataUrl}
-                alt={`Setback B (${labelB})`}
+                src={overlaySrcB}
+                alt={`Saddle B (${labelB})`}
                 className="overlay-img-top"
                 style={{ opacity: effectiveB }}
               />
@@ -206,8 +243,8 @@ export const SideBySideCompare: React.FC<SideBySideCompareProps> = ({
             <div className="compare-pane-label">A · {labelA}</div>
             <div className="compare-media-box">
               {mode === 'screengrab' ? (
-                mediaA?.screenshotDataUrl ? (
-                  <img src={mediaA.screenshotDataUrl} alt={`Saddle A (${labelA})`} />
+                overlaySrcA ? (
+                  <img src={overlaySrcA} alt={`Saddle A (${labelA})`} />
                 ) : (
                   <div className="compare-placeholder">No screengrab</div>
                 )
@@ -235,8 +272,8 @@ export const SideBySideCompare: React.FC<SideBySideCompareProps> = ({
             <div className="compare-pane-label">B · {labelB}</div>
             <div className="compare-media-box">
               {mode === 'screengrab' ? (
-                mediaB?.screenshotDataUrl ? (
-                  <img src={mediaB.screenshotDataUrl} alt={`Saddle B (${labelB})`} />
+                overlaySrcB ? (
+                  <img src={overlaySrcB} alt={`Saddle B (${labelB})`} />
                 ) : (
                   <div className="compare-placeholder">No screengrab</div>
                 )

@@ -1,3 +1,5 @@
+import type { PoseAnalysisResult } from '../domain/poseAnalysis';
+
 export interface SetbackMedia {
   pointId: string;
   videoBlob: Blob | null;
@@ -6,6 +8,7 @@ export interface SetbackMedia {
   trimEnd: number;
   duration: number;
   screenshotDataUrl: string | null;
+  poseAnalysis?: PoseAnalysisResult | null;
   updatedAt: number;
 }
 

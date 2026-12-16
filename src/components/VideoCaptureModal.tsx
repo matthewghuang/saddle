@@ -29,8 +29,18 @@ export const VideoCaptureModal: React.FC<VideoCaptureModalProps> = ({
   const [countdown, setCountdown] = useState<number | null>(null);
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  const [tiltDeg, setTiltDeg] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const handleOrient = (e: DeviceOrientationEvent) => {
+      if (typeof e.gamma === 'number') {
+        setTiltDeg(Math.round(e.gamma));
+      }
+    };
+    window.addEventListener('deviceorientation', handleOrient);
+    return () => window.removeEventListener('deviceorientation', handleOrient);
+  }, []);
   useEffect(() => {
     let active = true;
     setError(null);
@@ -176,6 +186,11 @@ export const VideoCaptureModal: React.FC<VideoCaptureModalProps> = ({
             <>
               <video ref={videoRef} playsInline muted className="camera-preview" />
               <ReferenceLineOverlay y={referenceLineY} showLabel />
+              {tiltDeg !== null && (
+                <div className={`level-pill ${Math.abs(tiltDeg) <= 2 ? 'is-level' : ''}`}>
+                  Level {tiltDeg > 0 ? '+' : ''}{tiltDeg}°
+                </div>
+              )}
               {countdown !== null && countdown > 0 && (
                 <div className="countdown-overlay" aria-live="assertive">
                   <span>{countdown}</span>
