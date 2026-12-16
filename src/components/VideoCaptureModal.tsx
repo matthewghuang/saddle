@@ -30,8 +30,8 @@ export const VideoCaptureModal: React.FC<VideoCaptureModalProps> = ({
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [tiltDeg, setTiltDeg] = useState<number | null>(null);
+  const [actualFps, setActualFps] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-
   useEffect(() => {
     const handleOrient = (e: DeviceOrientationEvent) => {
       if (typeof e.gamma === 'number') {
@@ -52,12 +52,29 @@ export const VideoCaptureModal: React.FC<VideoCaptureModalProps> = ({
       }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode },
+          video: {
+            facingMode,
+            frameRate: { ideal: 240 },
+          },
           audio: false,
         });
         if (!active) {
           stream.getTracks().forEach((t) => t.stop());
           return;
+        }
+        const videoTrack = stream.getVideoTracks()[0];
+        if (videoTrack) {
+          const caps = videoTrack.getCapabilities?.();
+          const maxFps = caps?.frameRate?.max;
+          if (typeof maxFps === 'number' && maxFps > 0) {
+            await videoTrack
+              .applyConstraints({ frameRate: { ideal: maxFps } })
+              .catch(() => {});
+          }
+          const settings = videoTrack.getSettings?.();
+          if (typeof settings?.frameRate === 'number' && settings.frameRate > 0) {
+            setActualFps(Math.round(settings.frameRate));
+          }
         }
         streamRef.current = stream;
         if (videoRef.current) {
@@ -98,10 +115,18 @@ export const VideoCaptureModal: React.FC<VideoCaptureModalProps> = ({
       ) ?? '';
 
     try {
-      const recorder = mimeType
-        ? new MediaRecorder(streamRef.current, { mimeType })
-        : new MediaRecorder(streamRef.current);
-
+      const options: MediaRecorderOptions = {
+        ...(mimeType ? { mimeType } : {}),
+        videoBitsPerSecond: 8_000_000,
+      };
+      let recorder: MediaRecorder;
+      try {
+        recorder = new MediaRecorder(streamRef.current, options);
+      } catch {
+        recorder = mimeType
+          ? new MediaRecorder(streamRef.current, { mimeType })
+          : new MediaRecorder(streamRef.current);
+      }
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) {
           chunksRef.current.push(e.data);
@@ -186,11 +211,16 @@ export const VideoCaptureModal: React.FC<VideoCaptureModalProps> = ({
             <>
               <video ref={videoRef} playsInline muted className="camera-preview" />
               <ReferenceLineOverlay y={referenceLineY} showLabel />
-              {tiltDeg !== null && (
-                <div className={`level-pill ${Math.abs(tiltDeg) <= 2 ? 'is-level' : ''}`}>
-                  Level {tiltDeg > 0 ? '+' : ''}{tiltDeg}°
-                </div>
-              )}
+              <div className="camera-badges">
+                {actualFps !== null && (
+                  <div className="level-pill">{actualFps} fps</div>
+                )}
+                {tiltDeg !== null && (
+                  <div className={`level-pill ${Math.abs(tiltDeg) <= 2 ? 'is-level' : ''}`}>
+                    Level {tiltDeg > 0 ? '+' : ''}{tiltDeg}°
+                  </div>
+                )}
+              </div>
               {countdown !== null && countdown > 0 && (
                 <div className="countdown-overlay" aria-live="assertive">
                   <span>{countdown}</span>

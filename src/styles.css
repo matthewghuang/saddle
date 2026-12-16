@@ -1186,10 +1186,16 @@ h1, h2, h3, p {
   gap: 4px;
 }
 
-.level-pill {
+.camera-badges {
   position: absolute;
   top: 10px;
   right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.level-pill {
   background: rgba(0, 0, 0, 0.72);
   color: var(--accent-a);
   font-size: 0.72rem;
