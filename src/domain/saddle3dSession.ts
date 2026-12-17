@@ -61,6 +61,7 @@ function historyToObs3D(history: Saddle3DRecord[]): Observation3D[] {
 export function createSaddle3DSession(
   bounds: SaddleBounds3D,
   locked: AxisLock3D = { height: false, setback: false, tilt: false },
+  startPoint?: Partial<SaddlePoint3D>,
 ): Saddle3DSession {
   if (locked.height && locked.setback && locked.tilt) {
     throw new Error('Select at least one dimension to optimize.');
@@ -73,7 +74,21 @@ export function createSaddle3DSession(
     throw new Error('Each active axis minimum must be less than its maximum.');
   }
 
-  const aCoords = denormalizePoint3D(
+  const axes: (keyof SaddlePoint3D)[] = ['height', 'setback', 'tilt'];
+  for (const axis of axes) {
+    const startVal = startPoint?.[axis];
+    if (startVal !== undefined) {
+      if (!Number.isFinite(startVal)) {
+        throw new Error(`Starting ${axis} must be a valid number.`);
+      }
+      const [lo, hi] = bounds[axis];
+      if (!locked[axis] && (startVal < lo || startVal > hi)) {
+        throw new Error(`Starting ${axis} must be within its min and max bounds.`);
+      }
+    }
+  }
+
+  const defaultA = denormalizePoint3D(
     [
       locked.height ? 0.5 : 1 - PHI,
       locked.setback ? 0.5 : 1 - PHI,
@@ -81,14 +96,30 @@ export function createSaddle3DSession(
     ],
     bounds,
   );
-  const bCoords = denormalizePoint3D(
-    [
-      locked.height ? 0.5 : PHI,
-      locked.setback ? 0.5 : PHI,
-      locked.tilt ? 0.5 : PHI,
-    ],
+  const aCoords: SaddlePoint3D = {
+    height: startPoint?.height ?? defaultA.height,
+    setback: startPoint?.setback ?? defaultA.setback,
+    tilt: startPoint?.tilt ?? defaultA.tilt,
+  };
+
+  const bNorm = (axis: keyof SaddlePoint3D): number => {
+    if (locked[axis]) return 0.5;
+    const startVal = startPoint?.[axis];
+    if (startVal === undefined) return PHI;
+    const [lo, hi] = bounds[axis];
+    const uA = (startVal - lo) / (hi - lo);
+    return uA <= 0.5 ? PHI : 1 - PHI;
+  };
+
+  const defaultB = denormalizePoint3D(
+    [bNorm('height'), bNorm('setback'), bNorm('tilt')],
     bounds,
   );
+  const bCoords: SaddlePoint3D = {
+    height: locked.height ? aCoords.height : defaultB.height,
+    setback: locked.setback ? aCoords.setback : defaultB.setback,
+    tilt: locked.tilt ? aCoords.tilt : defaultB.tilt,
+  };
   const mid = denormalizePoint3D([0.5, 0.5, 0.5], bounds);
 
   return {

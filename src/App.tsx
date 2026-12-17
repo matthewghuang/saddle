@@ -6,6 +6,7 @@ import {
   type AxisLock3D,
   type ComparisonWinner,
   type SaddleBounds3D,
+  type SaddlePoint3D,
 } from './domain/pbo3d';
 import {
   advanceSaddle3D,
@@ -62,8 +63,12 @@ export const App: React.FC = () => {
     };
   }, [session?.pointA.id, session?.pointB.id]);
 
-  const handleStart = (bounds: SaddleBounds3D, locked: AxisLock3D) => {
-    setSession(createSaddle3DSession(bounds, locked));
+  const handleStart = (
+    bounds: SaddleBounds3D,
+    locked: AxisLock3D,
+    startPoint?: Partial<SaddlePoint3D>,
+  ) => {
+    setSession(createSaddle3DSession(bounds, locked, startPoint));
     setChoice(null);
   };
 

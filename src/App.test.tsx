@@ -48,4 +48,27 @@ describe('Saddle Fit optometrist flow', () => {
     expect(screen.getByText(/Recommended Saddle Position/i)).toBeInTheDocument();
     expect(screen.getByText(/Comparison History \(1\)/i)).toBeInTheDocument();
   });
+
+  it('uses optional starting position as Saddle A and validates bounds', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const startHeight = screen.getByLabelText(/Start Height/i);
+    const startSetback = screen.getByLabelText(/Start Setback/i);
+    const startTilt = screen.getByLabelText(/Start Tilt/i);
+
+    await user.type(startHeight, '800');
+    await user.click(screen.getByRole('button', { name: /^Start$/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/within/i);
+
+    await user.clear(startHeight);
+    await user.type(startHeight, '735');
+    await user.type(startSetback, '65');
+    await user.type(startTilt, '-1');
+    await user.click(screen.getByRole('button', { name: /^Start$/i }));
+
+    expect(screen.getByRole('button', { name: /A is better/i })).toHaveTextContent(
+      'H 735.0mm · S 65.0mm · T -1.0°',
+    );
+  });
 });

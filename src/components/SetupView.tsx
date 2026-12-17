@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
 import { Play } from 'lucide-react';
-import type { AxisLock3D, SaddleBounds3D } from '../domain/pbo3d';
+import type { AxisLock3D, SaddleBounds3D, SaddlePoint3D } from '../domain/pbo3d';
 
 interface SetupViewProps {
-  onStart: (bounds: SaddleBounds3D, locked: AxisLock3D) => void;
+  onStart: (
+    bounds: SaddleBounds3D,
+    locked: AxisLock3D,
+    startPoint?: Partial<SaddlePoint3D>,
+  ) => void;
 }
 
 export const SetupView: React.FC<SetupViewProps> = ({ onStart }) => {
@@ -14,12 +18,14 @@ export const SetupView: React.FC<SetupViewProps> = ({ onStart }) => {
   });
   const [hLow, setHLow] = useState('700');
   const [hHigh, setHHigh] = useState('760');
+  const [hStart, setHStart] = useState('');
   const [sLow, setSLow] = useState('40');
   const [sHigh, setSHigh] = useState('90');
+  const [sStart, setSStart] = useState('');
   const [tLow, setTLow] = useState('-3');
   const [tHigh, setTHigh] = useState('2');
+  const [tStart, setTStart] = useState('');
   const [error, setError] = useState<string | null>(null);
-
   const toggleAxis = (axis: keyof typeof activeAxes) => {
     setActiveAxes((prev) => {
       const next = { ...prev, [axis]: !prev[axis] };
@@ -51,8 +57,24 @@ export const SetupView: React.FC<SetupViewProps> = ({ onStart }) => {
       setError('Each selected dimension minimum must be less than its maximum.');
       return;
     }
+    const startPoint: Partial<SaddlePoint3D> = {};
+    const startInputs: Array<[keyof SaddlePoint3D, boolean, string, [number, number]]> = [
+      ['height', activeAxes.height, hStart, bounds.height],
+      ['setback', activeAxes.setback, sStart, bounds.setback],
+      ['tilt', activeAxes.tilt, tStart, bounds.tilt],
+    ];
+    for (const [axis, active, raw, [lo, hi]] of startInputs) {
+      if (!active || raw.trim() === '') continue;
+      const val = Number(raw);
+      if (!Number.isFinite(val) || val < lo || val > hi) {
+        setError('Each starting position must be within its min and max bounds.');
+        return;
+      }
+      startPoint[axis] = val;
+    }
+
     setError(null);
-    onStart(bounds, locked);
+    onStart(bounds, locked, Object.keys(startPoint).length > 0 ? startPoint : undefined);
   };
 
   return (
@@ -95,7 +117,7 @@ export const SetupView: React.FC<SetupViewProps> = ({ onStart }) => {
         </div>
 
         {activeAxes.height && (
-          <div className="field-row">
+          <div className="field-row field-row-3">
             <label className="text-field">
               <span>Min Height (mm)</span>
               <input
@@ -116,11 +138,21 @@ export const SetupView: React.FC<SetupViewProps> = ({ onStart }) => {
                 required
               />
             </label>
+            <label className="text-field">
+              <span>Start Height (mm)</span>
+              <input
+                type="number"
+                step="0.5"
+                placeholder="Auto"
+                value={hStart}
+                onChange={(e) => setHStart(e.target.value)}
+              />
+            </label>
           </div>
         )}
 
         {activeAxes.setback && (
-          <div className="field-row">
+          <div className="field-row field-row-3">
             <label className="text-field">
               <span>Min Setback (mm)</span>
               <input
@@ -141,11 +173,21 @@ export const SetupView: React.FC<SetupViewProps> = ({ onStart }) => {
                 required
               />
             </label>
+            <label className="text-field">
+              <span>Start Setback (mm)</span>
+              <input
+                type="number"
+                step="0.5"
+                placeholder="Auto"
+                value={sStart}
+                onChange={(e) => setSStart(e.target.value)}
+              />
+            </label>
           </div>
         )}
 
         {activeAxes.tilt && (
-          <div className="field-row">
+          <div className="field-row field-row-3">
             <label className="text-field">
               <span>Min Tilt (°)</span>
               <input
@@ -164,6 +206,16 @@ export const SetupView: React.FC<SetupViewProps> = ({ onStart }) => {
                 value={tHigh}
                 onChange={(e) => setTHigh(e.target.value)}
                 required
+              />
+            </label>
+            <label className="text-field">
+              <span>Start Tilt (°)</span>
+              <input
+                type="number"
+                step="0.5"
+                placeholder="Auto"
+                value={tStart}
+                onChange={(e) => setTStart(e.target.value)}
               />
             </label>
           </div>
