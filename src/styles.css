@@ -179,6 +179,9 @@ h1, h2, h3, p {
   gap: 10px;
 }
 
+.field-row-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .text-field {
   display: flex;
   flex-direction: column;
@@ -1206,4 +1209,73 @@ h1, h2, h3, p {
 
 .level-pill.is-level {
   color: var(--success);
+}
+
+.summary-graph-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.summary-graph-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.summary-graph-header h3 {
+  font-size: 0.92rem;
+}
+
+.summary-graph-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.summary-graph-3d {
+  cursor: grab;
+  touch-action: none;
+}
+
+.summary-graph-3d:active {
+  cursor: grabbing;
+}
+
+.summary-graph-legend {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.legend-dot-best {
+  background: var(--success);
+  border: 1.5px solid var(--text);
+}
+
+.legend-dot-won {
+  background: var(--accent-a);
+}
+
+.legend-dot-tested {
+  background: var(--muted);
 }

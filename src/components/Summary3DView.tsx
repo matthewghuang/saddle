@@ -2,7 +2,7 @@ import React from 'react';
 import { CheckCircle2, RotateCcw } from 'lucide-react';
 import { formatSaddle3D } from '../domain/pbo3d';
 import type { Saddle3DSession } from '../domain/saddle3dSession';
-
+import { SummaryGraph } from './SummaryGraph';
 interface Summary3DViewProps {
   session: Saddle3DSession;
   onReset: () => void;
@@ -40,6 +40,8 @@ export const Summary3DView: React.FC<Summary3DViewProps> = ({
           </div>
         </div>
       </div>
+
+      <SummaryGraph session={session} />
 
       {session.history.length > 0 && (
         <div className="history-block">
